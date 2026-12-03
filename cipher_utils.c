@@ -35,7 +35,7 @@ unsigned char *base64_decode(const char *b64, size_t *len)
     return buf;
 }
 
-/* ---------- 密钥派生 ---------- */
+/* ---------- derive key ---------- */
 void derive_key(const char *password, const unsigned char *salt, unsigned char *key)
 {
     PKCS5_PBKDF2_HMAC(password, strlen(password),
@@ -60,11 +60,13 @@ char *encrypt(const char *plaintext, const char *master_password)
     // derive the key from the master password and salt
     derive_key(master_password, salt, key);
 
+    // creare and init the context
     EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
     EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL);
     EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, sizeof(iv), NULL);
     EVP_EncryptInit_ex(ctx, NULL, NULL, key, iv);
 
+    // encrypt the password
     size_t pt_len = strlen(plaintext);
     unsigned char *ciphertext = malloc(pt_len);
     int outlen;
@@ -101,7 +103,7 @@ char *decrypt(const char *b64_ciphertext, const char *master_password)
     // base64 decode
     unsigned char *bundle = base64_decode(b64_ciphertext, &bundle_len);
 
-    if (bundle_len < 44) { // 16+12+16 最小长度
+    if (bundle_len < 44) { // 16+12+16 minimum length
         free(bundle);
         return NULL;
     }
@@ -122,10 +124,9 @@ char *decrypt(const char *b64_ciphertext, const char *master_password)
 
     char *plaintext = malloc(ct_len + 1);
     int outlen;
-    EVP_DecryptUpdate(ctx, (unsigned char *)plaintext, &outlen,
-                      ciphertext, ct_len);
+    EVP_DecryptUpdate(ctx, (unsigned char *) plaintext, &outlen, ciphertext, ct_len);
 
-    /* 设置期望的 tag 并验证 */
+    /* set an expected tag and verificate it */
     EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, 16, tag);
     int ret = EVP_DecryptFinal_ex(ctx, (unsigned char *)plaintext + outlen, &outlen);
 
